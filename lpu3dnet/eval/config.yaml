@@ -1,0 +1,217 @@
+# =============================================================================
+# Central configuration for the evaluation pipeline.
+#
+# Every evaluation script reads this file through exp_config.py; no experiment
+# parameter is hardcoded in a script. The study is four comparisons against
+# ground truth (GT), each removing one ingredient of the full method:
+#
+#   GT             ground-truth micro-CT sub-volumes
+#   spatial        ours: every 64^3 cube is conditioned on its true porosity
+#   stitched       no transformer: independent VQ-VAE decode, porosity-matched
+#   unconstrained  per-cube porosity i.i.d. uniform on one global range
+#   global         per-cube porosity i.i.d. Gaussian on the volume's own mean
+#
+# Storage: every generated arm declares a `family` (transformer / vqvae)
+# selecting its root under RESULTS_ROOT, plus a `storage` sub-directory and a
+# `file_prefix` for its file names -- see `paths:` below.
+# =============================================================================
+
+paths:
+  # RESULTS_ROOT is read from the environment (see .env.example); it defaults to
+  # ./results when unset. Roots are named for the model (and epoch) that
+  # produced their contents, so runs at different checkpoints never collide.
+  gt_data:          ${RESULTS_ROOT}/GT_data
+  transformer_data: ${RESULTS_ROOT}/transformer_{epoch_transformer}_data
+  vqvae_data:       ${RESULTS_ROOT}/vqvae_{epoch_vqgan}_data
+  shared:           ${RESULTS_ROOT}/shared
+  # token -> porosity table built from the VQ-VAE codebook (a VQ-VAE artifact)
+  porosity_lookup:  ${RESULTS_ROOT}/vqvae_{epoch_vqgan}_data/porosity_lookup.pkl
+  # GT 64^3 cube permeabilities + the Carman-Kozeny fit (GT-derived, no model)
+  ck_calibration:   ${RESULTS_ROOT}/shared/ck_calibration
+  # conditioning-fidelity sweep with the search off
+  calibration:      ${RESULTS_ROOT}/shared/calibration
+
+# Micro-CT resolution of the One Earth Energy scans (ImageJ `spacing` tags on
+# the source tifs; Crandall et al. 2023, DOI 10.2172/1963265, Tab. 4). Every
+# Pnm_sim call passes it explicitly, and permeability scales with its square.
+voxel_size_m: 3.7564e-06
+
+checkpoints:
+  epoch_vqgan: 25
+  # Changing this redirects every transformer-arm output to
+  # transformer_{N}_data, so results from different epochs never overwrite
+  # each other. 50 is the checkpoint of the published evaluation.
+  epoch_transformer: 50
+
+# ---------------------------------------------------------------------------
+# Porosity conditioning by search.
+#
+# One criterion, at every porosity: the realized phi of a 64^3 cube must land
+# within `tol` of what was asked. If it does not, the cube is redrawn and the
+# value being conditioned on moves toward whatever closes the gap. `tol` is
+# the only tuning parameter and is set by hand; draws per cube scale as
+# 1 / P(|error| <= tol) -- roughly 2-5 at tol = 0.02.
+#
+# The correction is the measured residual, damped: asked 0.30, rendered 0.24
+# -> gap 0.06 -> the next rung moves phi_fed by damping x 0.06. `damping` and
+# `draws_per_step` are numerical hygiene against single-draw noise.
+#
+# solid_max / void_min are a separate guard: a cube that is entirely solid or
+# entirely void is not porous medium whatever was asked, and for a target
+# below `tol` a fully solid cube would pass the error test on its own.
+# Collapsed draws are rejected and excluded from the residual average; only an
+# all-collapsed rung moves phi_fed on collapse residuals, by a capped step. An
+# exhausted cube keeps its best non-collapsed draw.
+#
+# Consequence: |phi_gen - phi_req| <= tol by construction on generated volumes.
+# Conditioning fidelity of the model itself must be measured with the search
+# off (generation/calibrate_phi_conditioning.py).
+#
+# Set `enabled: false` for a single draw per cube with no search.
+rejection:
+  enabled: true
+  tol: 0.02                   # max |phi_gen - phi_req|
+  solid_max: 0.005            # below this a cube is solid, not porous medium
+  void_min: 0.75              # above this a cube is void, not porous medium
+  draws_per_step: 3           # draws averaged before correcting phi_fed
+  damping: 0.5                # fraction of the measured gap applied per step
+  max_total_attempts: 60      # runaway guard so a cube cannot hang the run
+
+# Floor on the porosity a cube may be asked for. Transformer arms have none: a
+# cube asking 0.01 either converges or exhausts, and the exhausted rate is
+# recorded. The stitched arm is a single VQ-VAE lookup with no search and
+# therefore no recovery path, so it keeps a floor.
+generation:
+  phi_floor: 0.0
+  phi_floor_stitched: 0.05
+
+# generation/calibrate_phi_conditioning.py -- the raw model's conditioning
+# curve, run with the search off. This is the number to quote for any
+# conditioning-fidelity claim.
+calibration:
+  ct: 0                       # which CT the sweep runs on
+  vol_dim: 3                  # 192^3, 27 cubes per realization
+  realizations: 3
+  # dense through the 0.05-0.20 transition
+  targets: [0.005, 0.01, 0.02, 0.03, 0.05, 0.06, 0.08, 0.10,
+            0.12, 0.14, 0.16, 0.18, 0.20, 0.25, 0.30, 0.40, 0.50]
+
+# ck/ -- Carman-Kozeny benchmark: PNM permeability on GT 64^3 cubes (the
+# transformer's conditioning unit) to calibrate k = A phi^3 / (1-phi)^2 once,
+# on the training scans only, then freeze A.
+#
+# The cubes are the non-overlapping 64^3 tiles of each raw main_{ct}.tif.
+# Bins fill CT-balanced; sparse bins take every cube they have. Extraction
+# failures are recorded, never dropped -- at 64^3 a non-percolating low-phi
+# cube is the CK percolation failure being measured.
+ck:
+  raw_tif_dir: ${DATA_ROOT}/main_vol
+  calibration_cts: [2, 3, 4, 5]
+  phi_bin_width: 0.02
+  per_bin: 20
+  seed: 42
+  workers: 4
+  pilot_n: 10
+
+# Scope of every experiment run.
+# Three assembly scales: 192^3 (27 cubes), 384^3 (216), 576^3 (729). Assembly
+# artifacts scale with seam count, so the scale sweep is the measurement.
+ct_indices: [0, 1, 2, 3, 4, 5]
+vol_dims: [3, 6, 9]
+
+# Samples (GT target volumes) / realizations per (CT, vol_dim). 576^3 has a
+# single sample per CT because one volume costs several minutes to simulate.
+sampling:
+  3: {samples: 6, realizations: 4}
+  6: {samples: 6, realizations: 4}
+  9: {samples: 1, realizations: 3}
+
+# Headline scope used by the summary reports.
+manuscript:
+  vol_dim: 9                   # headline scale (576^3) for transport results
+  sample_idx: 0                # vol_dim=9 has a single sample per CT
+  ct_indices: [0, 1, 2, 3, 4, 5]
+  methods: [GT, spatial, stitched, unconstrained, global]
+
+# Reproducibility: the per-CT stream seed is seed_base + ct_idx (numpy + torch)
+# and GT target volumes are cropped with default_rng([seed_base, ct, vol_dim]).
+# Transformer token sampling draws from the global streams seeded once per CT,
+# so regenerating a single (CT, vol_dim) pair in isolation will not reproduce a
+# full-CT run bit-for-bit.
+seed_base: 42
+
+experiments:
+
+  GT:
+    role: reference
+    key: GT
+    source: gt                    # built by generation/build_gt_samples.py
+    family: gt
+    label: "GT"
+    label_short: "GT"
+
+  # Ours: each cube conditioned on its true porosity, iterative search on.
+  spatial:
+    role: ours
+    primary: true                 # the arm this study makes its claims about
+    key: spatial
+    source: generated
+    active: true
+    family: transformer
+    generator: transformer_spatial_phi
+    storage: spatial_phi
+    file_prefix: spatial_phi      # img_gen_spatial_phi_vol_9.pkl, ...
+    label: "Transformer (spatial porosity)"
+    label_short: "Spatial"
+
+  # No transformer at all: independent VQ-VAE decode of the porosity-nearest
+  # token set at every location. Depends on the VQ-VAE epoch only, so it
+  # lives under `family: vqvae` and is shared across transformer epochs.
+  stitched:
+    role: baseline
+    key: stitched
+    source: generated
+    active: true
+    family: vqvae
+    generator: vqvae_lookup
+    storage: stitched
+    file_prefix: stitched
+    label: "Stitched (independent VQ-VAE)"
+    label_short: "Stitched"
+
+  # No porosity knowledge: per-cube phi drawn i.i.d. uniform on one global
+  # range (mean, spread and arrangement all discarded). The bounds match the
+  # global arm so the two differ in the shape of the conditioning distribution,
+  # not its support.
+  unconstrained:
+    role: baseline
+    key: unconstrained
+    source: generated
+    active: true
+    family: transformer
+    generator: transformer_uniform_phi
+    uniform:
+      bounds: [0.02, 0.40]
+    storage: uniform_phi
+    file_prefix: uniform_phi
+    label: "Unconstrained porosity"
+    label_short: "Unconstrained"
+
+  # Mean only: per-cube phi drawn i.i.d. from a truncated normal centred on the
+  # target volume's mean porosity. sigma is absolute; the generator solves for
+  # the pre-truncation mean that puts the truncated mean exactly on target.
+  global:
+    role: baseline
+    key: global
+    source: generated
+    active: true
+    family: transformer
+    generator: transformer_gaussian_phi
+    gaussian:
+      sigma: 0.12
+      bounds: [0.02, 0.40]
+      match_mean: true
+    storage: gaussian_phi_wide
+    file_prefix: gaussian_phi_wide
+    label: "Global porosity (Gaussian, sigma 0.12)"
+    label_short: "Global"

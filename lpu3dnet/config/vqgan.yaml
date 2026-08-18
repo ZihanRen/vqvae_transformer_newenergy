@@ -1,0 +1,45 @@
+# VQ-VAE architecture and training hyper-parameters.
+
+architecture:
+  encoder:
+    img_channels: 1
+    latent_dim: 256
+    num_res_blocks: 2
+    num_groups: 16
+    # five downsampling stages: 64^3 input -> 4^3 latent grid (64 tokens per sub-volume)
+    channels: [16,64,128,256,512]
+    decrease_features: false
+  
+  codebook:
+    # codebook size
+    size: 3000
+    # codebook dimension
+    latent_dim: 256
+    # weight of commitment loss for z_n (embedding)
+    beta_c: 1
+    autoencoder: false # true bypasses quantisation (plain autoencoder)
+    legacy: false      # legacy loss weighting
+
+  decoder:
+    img_channels: 1
+    latent_dim: 256
+    num_res_blocks: 3
+    num_groups: 16
+    # 4^3 -> 64^3 (no upsampling in the first and last stage)
+    channels: [512, 256, 256, 64, 16, 16]
+    decrease_features: false
+
+
+# training parameters
+train:
+  epochs: 300              # the published checkpoint is epoch 25
+  batch_size: 20
+  lr_vqgan: 0.0005
+  beta1: 0.9
+  beta2: 0.999
+  w_embed: 0.02 # initial weight of the codebook (quantisation) loss
+  codebook_weight_increase_per_epoch: 0.02 # linear warm-up of the codebook loss weight (applied per step)
+  drop_last: true
+  max_weight_q_loss: 2 # cap of the codebook loss weight
+  load_model: false
+  pretrained_model_epoch: None

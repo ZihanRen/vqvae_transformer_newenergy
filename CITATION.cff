@@ -1,0 +1,34 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite the article below."
+title: "vqvae_transformer_newenergy"
+type: software
+authors:
+  - family-names: Ren
+    given-names: Zihan
+    orcid: "https://orcid.org/0009-0008-1790-8468"
+    affiliation: "Department of Geosciences, Pennsylvania State University"
+license: MIT
+repository-code: "https://github.com/ZihanRen/vqvae_transformer_newenergy"
+url: "https://huggingface.co/topazy/vqvae_transformer_onearthenergy"
+keywords:
+  - porous media
+  - micro-CT
+  - VQ-VAE
+  - transformer
+  - permeability
+  - pore-network modelling
+preferred-citation:
+  type: article
+  title: "Autoregressive Token Assembly of Subsurface Rock Microstructure: Porosity-Conditioned 3D Reconstruction Beyond the Training Scale"
+  authors:
+    - family-names: Ren
+      given-names: Zihan
+    - family-names: Srinivasan
+      given-names: Sanjay
+    - family-names: Crandall
+      given-names: Dustin
+    - family-names: Mittal
+      given-names: Tushar
+  journal: "Computers & Geosciences"
+  year: 2026
+  notes: "Submitted."

@@ -1,0 +1,29 @@
+# data, checkpoints, results
+*.pth
+*.pt
+*.pkl
+*.pickle
+*.tif
+*.tiff
+*.npy
+*.npz
+*.log
+results/
+outputs/
+.env
+
+# python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+
+# environments / editors
+.venv/
+venv/
+.idea/
+.vscode/
+.ipynb_checkpoints/
+.DS_Store

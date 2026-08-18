@@ -1,0 +1,2 @@
+# Only needed by scripts/download_checkpoints.py.
+huggingface_hub

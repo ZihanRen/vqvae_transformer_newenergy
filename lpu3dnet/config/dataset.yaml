@@ -1,0 +1,17 @@
+# Data and checkpoint locations. DATA_ROOT and CKPT_ROOT are read from the
+# environment (see .env.example at the repository root).
+target: train          # train -> ct_idx, validation -> ct_idx_val
+
+PATH:
+  main_vol:          ${oc.env:DATA_ROOT}/main_vol         # main_{0..5}.tif, one micro-CT scan each
+  sub_vol:           ${oc.env:DATA_ROOT}/sub_vol          # 64^3 crops (VQ-VAE training)
+  sub_vol_large:     ${oc.env:DATA_ROOT}/sub_vol_large    # 128^3 crops (transformer training windows)
+  image_tokens:      ${oc.env:DATA_ROOT}/tokens           # VQ-VAE token sets of the 128^3 crops
+  image_tokens_cond: ${oc.env:DATA_ROOT}/cond             # per-token-set conditioning (porosity, i, j, k)
+
+# Scans 2-5 train both models; scans 0 and 1 are held out for testing.
+ct_idx: [2, 3, 4, 5]
+ct_idx_val: [0, 1]
+
+checkpoints:
+  PATH: ${oc.env:CKPT_ROOT}   # <CKPT_ROOT>/vqvae/vqgan_epoch_N.pth, <CKPT_ROOT>/transformer/transformer_epoch_N.pth
