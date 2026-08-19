@@ -6,7 +6,7 @@ Each training sample is one 128^3 window = 2x2x2 token sets of 64 tokens (512
 positions). A start-of-sequence token set is prepended, the sequence is shifted by
 one token set, and the loss is 0.95 * CE(all positions) + 0.05 * CE(last token set).
 Checkpoints are written every 5 epochs to
-<CKPT_ROOT>/transformer/transformer_epoch_{epoch}.pth. The published model is epoch 50.
+<CKPT_ROOT>/transformer/transformer_epoch_{epoch}.pth. The released checkpoint is epoch 50.
 """
 import argparse
 import os

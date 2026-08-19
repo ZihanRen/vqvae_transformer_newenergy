@@ -1,17 +1,70 @@
 # vqvae_transformer_newenergy
 
-Porosity-conditioned 3D reconstruction of rock microstructure beyond the training
-scale: a VQ-VAE tokenizes 64³ micro-CT sub-volumes into discrete codebook tokens,
-and an autoregressive transformer assembles token sets sub-volume by sub-volume
-under a per-sub-volume porosity condition, extending pore connectivity across
-block boundaries. Trained on 128³ windows (2×2×2 sub-volumes), the model
-generates volumes of 192³–576³ voxels and beyond, which are validated for
-absolute permeability with pore-network modelling against the real scans.
+A VQ-VAE + transformer model that generates 3D porous rock microstructure far beyond
+its training scale, conditioned on a spatial porosity field. A VQ-VAE tokenizes
+64³ micro-CT sub-volumes into discrete codebook tokens; an autoregressive
+transformer then assembles token sets sub-volume by sub-volume under a
+per-sub-volume porosity condition, extending pore connectivity across block
+boundaries. Trained on 128³ windows (2×2×2 sub-volumes), the model generates
+volumes of 192³–576³ voxels and beyond, which are validated for absolute
+permeability with pore-network modelling against the real scans.
 
-This repository contains the training pipeline and the evaluation pipeline used
-in the accompanying article (Ren, Srinivasan, Crandall, Mittal — *Computers &
-Geosciences*, submitted). Pretrained weights are on the Hugging Face Hub, the
-micro-CT data on NETL's Energy Data eXchange.
+This repository contains the training pipeline and the evaluation pipeline.
+Pretrained weights are on the Hugging Face Hub, the micro-CT data on NETL's Energy
+Data eXchange (see below).
+
+## Background
+
+Transport properties such as permeability depend on how pores connect across a
+volume, not only on how much pore space there is. The toy experiment below makes
+the point: a 2D porous medium at porosity 0.30 is (A) intact, (D) cut into 100
+patches and reshuffled, and (C, F) solved patch by patch. The intact domain
+percolates and has a finite permeability (B); the reshuffled domain — same
+porosity, the very same local tiles — has no spanning path and zero permeability
+(E); and three quarters of the isolated patches do not percolate at all (F).
+Predicting macroscopic permeability therefore needs a medium whose spatial
+continuity is preserved across patch boundaries, evaluated at the full domain
+scale.
+
+![Why permeability cannot be predicted from small patches alone](docs/figures/scale_continuity.png)
+
+Micro-CT scans give a faithful pore geometry but only for a few small samples, and
+generative models that reconstruct pore structure at the scan's own field of view
+inherit that limit. The model here treats a 64³ sub-volume as the unit of
+structure and learns how neighbouring units continue into each other, so a
+large medium can be assembled from many units while each unit is steered by the
+porosity requested at its location:
+
+![Two-stage VQ-VAE / transformer framework](docs/figures/architecture.png)
+
+(a) A 128³ training volume is split into 64³ sub-volumes with grid coordinates
+(i, j, k). (b) A 3D CNN encoder compresses each sub-volume into latent vectors that
+are quantized to the nearest entries of a learned codebook (3000 × 256); the
+sub-volume's porosity is measured alongside. (c) The transformer is trained on
+sequences of 2³ token sets with their porosities and predicts each next token
+set (64 tokens at once). (d) Predicted token sets are decoded back to 64³
+sub-volumes and tiled to the target grid (i_max, j_max, k_max), which is chosen
+at inference and may be much larger than the training window.
+
+![VQ-VAE tokenization stage](docs/figures/vqvae_tokenization.png)
+
+The same trained model generates at any grid size; below are orthogonal
+cross-sections of generated media at 64³ (one sub-volume), 128³ (the training
+window), 512³ and 768³ voxels (1,728 sub-volumes), and a comparison of assembled
+volumes with the ground-truth scans whose porosity maps they were conditioned on:
+
+<p align="center"><img src="docs/figures/multiscale_generation.png" width="55%"></p>
+
+![Assembled volumes vs ground truth at 384^3 and 576^3](docs/figures/assembled_vs_ground_truth.png)
+
+The evaluation pipeline compares four generation arms against ground truth by
+pore-network permeability at three assembly scales. Conditioning on the real
+porosity field (Spatial) or on the volume's mean porosity alone (Global)
+reproduces absolute permeability far better than stitching independent VQ-VAE
+sub-volumes (Stitched) or assembling with uninformative porosity
+(Unconstrained):
+
+<p align="center"><img src="docs/figures/kabs_ablation.png" width="70%"></p>
 
 ```
 Stage 1 - VQ-VAE (train once, freeze)
@@ -44,6 +97,7 @@ lpu3dnet/
     report_ablation.py, report_run_summary.py
 scripts/          download_checkpoints.py, train.sh, run_eval.sh
 tests/            test_conditioning_search.py
+docs/figures/     figures used in this README
 ```
 
 ## Installation
@@ -112,9 +166,9 @@ $CKPT_ROOT/
 └── transformer/transformer_epoch_50.pth
 ```
 
-These are the checkpoints used for every result in the article. Epoch 50 is not
+These are the checkpoints the evaluation pipeline was run with. Epoch 50 is not
 the lowest-loss transformer checkpoint — training continued well past it — it is
-the checkpoint the published evaluation was run with (`lpu3dnet/eval/config.yaml`
+the checkpoint the evaluation pipeline was run with (`lpu3dnet/eval/config.yaml`
 `checkpoints:`).
 
 ## Training pipeline
@@ -198,8 +252,8 @@ RAM; `scripts/run_eval.sh` fans simulations out with `MAX_JOBS`.
 python tests/test_conditioning_search.py     # porosity-search logic with the model stubbed out (~1 s)
 ```
 
-## Citation
+## License and credits
 
-See `CITATION.cff`. Code and weights are released under the MIT License. The
-transformer follows Karpathy's nanoGPT; pore-network simulation uses OpenPNM and
-PoreSpy.
+Code and weights are released under the MIT License (see `CITATION.cff` for how
+to cite the software). The transformer follows Karpathy's nanoGPT; pore-network
+simulation uses OpenPNM and PoreSpy.

@@ -22,7 +22,7 @@ train:
   pretrained_transformer_epoch: None
   pretrained_vqgan_epoch: None
   batch_size: 32
-  epochs: 500              # the published checkpoint is epoch 50
+  epochs: 500              # the released checkpoint is epoch 50
   learning_rate: 0.0002 # transformer learning rate
   weight_decay: 0.01
   betas: [0.99, 0.999]

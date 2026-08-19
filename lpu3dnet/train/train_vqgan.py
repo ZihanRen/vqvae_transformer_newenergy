@@ -3,7 +3,7 @@
     python -m lpu3dnet.train.train_vqgan [--epochs N] [--max-steps N] [--clean]
 
 Checkpoints and loss histories are written every 5 epochs to
-<CKPT_ROOT>/vqvae/vqgan_epoch_{epoch}.pth. The published model is epoch 25.
+<CKPT_ROOT>/vqvae/vqgan_epoch_{epoch}.pth. The released checkpoint is epoch 25.
 """
 import argparse
 import os

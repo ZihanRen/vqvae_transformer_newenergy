@@ -40,7 +40,7 @@ checkpoints:
   epoch_vqgan: 25
   # Changing this redirects every transformer-arm output to
   # transformer_{N}_data, so results from different epochs never overwrite
-  # each other. 50 is the checkpoint of the published evaluation.
+  # each other. 50 is the released checkpoint.
   epoch_transformer: 50
 
 # ---------------------------------------------------------------------------

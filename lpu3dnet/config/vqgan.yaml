@@ -32,7 +32,7 @@ architecture:
 
 # training parameters
 train:
-  epochs: 300              # the published checkpoint is epoch 25
+  epochs: 300              # the released checkpoint is epoch 25
   batch_size: 20
   lr_vqgan: 0.0005
   beta1: 0.9
