@@ -15,19 +15,6 @@ Data eXchange (see below).
 
 ## Background
 
-Transport properties such as permeability depend on how pores connect across a
-volume, not only on how much pore space there is. The toy experiment below makes
-the point: a 2D porous medium at porosity 0.30 is (A) intact, (D) cut into 100
-patches and reshuffled, and (C, F) solved patch by patch. The intact domain
-percolates and has a finite permeability (B); the reshuffled domain — same
-porosity, the very same local tiles — has no spanning path and zero permeability
-(E); and three quarters of the isolated patches do not percolate at all (F).
-Predicting macroscopic permeability therefore needs a medium whose spatial
-continuity is preserved across patch boundaries, evaluated at the full domain
-scale.
-
-![Why permeability cannot be predicted from small patches alone](docs/figures/scale_continuity.png)
-
 Micro-CT scans give a faithful pore geometry but only for a few small samples, and
 generative models that reconstruct pore structure at the scan's own field of view
 inherit that limit. The model here treats a 64³ sub-volume as the unit of
